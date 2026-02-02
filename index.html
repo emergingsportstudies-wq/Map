@@ -358,11 +358,11 @@
         polygon_geojson: canadaBox
       };
 
-      const res = await fetch("https://native-land.ca/api/index.php", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
-      });
+     const res = await fetch("https://native-land.ca/api/index.php", {
+  method: "POST",
+  body: JSON.stringify(body)
+});
+
 
       if(!res.ok){
         throw new Error("Native Land Digital request failed (" + res.status + ")");
