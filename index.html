@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Map 1 | Continent to Ontario</title>
+
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <style>
+    :root{
+      --bg: #0f1217;
+      --panel: rgba(15,18,23,0.78);
+      --text: rgba(255,255,255,0.92);
+      --muted: rgba(255,255,255,0.70);
+      --stroke: rgba(255,255,255,0.26);
+      --fill: rgba(255,255,255,0.05);
+      --accent: #c9a86a;
+      --accent2: #7db3c7;
+      --danger: #e07a7a;
+    }
+
+    html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+    #app { height: 100%; display: grid; grid-template-rows: auto 1fr; }
+
+    header{
+      padding: 14px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.10);
+      display: flex;
+      gap: 12px;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    header .title{ font-weight: 700; letter-spacing: 0.2px; }
+    header .subtitle{ font-size: 13px; color: var(--muted); }
+
+    #map-wrap{ position: relative; }
+    #map{ height: 100%; }
+
+    .controls{
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      z-index: 1000;
+      display: grid;
+      gap: 10px;
+      width: 270px;
+    }
+
+    .card{
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 14px;
+      padding: 10px;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.35);
+      backdrop-filter: blur(8px);
+    }
+
+    .btn{
+      width: 100%;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+      padding: 9px 10px;
+      border-radius: 10px;
+      text-align: left;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .btn:hover{ border-color: rgba(255,255,255,0.30); background: rgba(255,255,255,0.09); }
+    .btn strong{ color: var(--accent); font-weight: 700; }
+
+    .row{
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    .row input[type="checkbox"]{ transform: translateY(1px); }
+
+    .field{
+      margin-top: 10px;
+      display: grid;
+      gap: 6px;
+    }
+    .field label{ font-size: 12px; color: var(--muted); }
+    .field input{
+      width: 100%;
+      box-sizing: border-box;
+      padding: 8px 9px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(0,0,0,0.18);
+      color: var(--text);
+      outline: none;
+    }
+    .field input:focus{ border-color: rgba(201,168,106,0.6); }
+
+    .hint{
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .hint b{ color: var(--text); font-weight: 700; }
+
+    .status{
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .status.error{ color: var(--danger); }
+
+    .footer{
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      z-index: 1000;
+      max-width: 640px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .leaflet-popup-content-wrapper{ background: rgba(10,12,16,0.92); color: var(--text); border: 1px solid rgba(255,255,255,0.10); }
+    .leaflet-popup-tip{ background: rgba(10,12,16,0.92); }
+  </style>
+</head>
+
+<body>
+  <div id="app">
+    <header>
+      <div class="title">Map 1 | Continent to Ontario</div>
+      <div class="subtitle">Hover to see province names. Click Ontario to zoom. Use steps for the intended story flow.</div>
+    </header>
+
+    <div id="map-wrap">
+      <div class="controls">
+        <div class="card">
+          <button class="btn" id="btn-continent"><strong>1</strong> Continent view</button>
+          <button class="btn" id="btn-canada"><strong>2</strong> Canada</button>
+          <button class="btn" id="btn-ontario"><strong>3</strong> Ontario</button>
+          <button class="btn" id="btn-places"><strong>4</strong> Sarnia + Kincardine</button>
+
+          <div class="row">
+            <input type="checkbox" id="toggle-territories" />
+            <label for="toggle-territories">Show Indigenous territories overlay</label>
+          </div>
+
+          <div id="territory-config" style="display:none;">
+            <div class="field">
+              <label for="api-key">Native Land Digital API key</label>
+              <input id="api-key" type="password" placeholder="Paste your key" autocomplete="off" />
+            </div>
+            <div class="hint">
+              The overlay loads live data from Native Land Digital and needs a key.
+              Click Save to store the key locally in your browser.
+            </div>
+            <div class="row" style="margin-top:10px;">
+              <button class="btn" id="btn-save-key" type="button">Save key locally</button>
+            </div>
+            <div class="status" id="territory-status"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="font-weight:700; letter-spacing:0.2px;">Selected</div>
+          <div class="status" id="selection">None</div>
+          <div class="hint">Tip: click any province polygon to zoom to it.</div>
+        </div>
+      </div>
+
+      <div id="map"></div>
+
+      <div class="footer card" id="attribution">
+        Basemap: OpenStreetMap contributors, CARTO. Province boundaries: click_that_hood GeoJSON (MIT).
+        Indigenous territories overlay: add attribution once enabled.
+      </div>
+    </div>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <script>
+    const VIEWS = {
+      continent: { center: [46.5, -98.0], zoom: 3 }
+    };
+
+    const PLACES = [
+      { name: "Sarnia, ON",     lat: 42.9745, lng: -82.4066 },
+      { name: "Kincardine, ON", lat: 44.1680, lng: -81.6369 }
+    ];
+
+    const map = L.map("map", { zoomControl: true, attributionControl: true });
+
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+      subdomains: "abcd",
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors, &copy; CARTO"
+    }).addTo(map);
+
+    const selectionEl = document.getElementById("selection");
+    const attributionEl = document.getElementById("attribution");
+
+    function setSelection(text){
+      selectionEl.textContent = text || "None";
+    }
+
+    // Province layer
+    let provincesLayer = null;
+    let provincesData = null;
+
+    let canadaBounds = null;
+    let ontarioBounds = null;
+
+    // Places layer
+    const placeLayer = L.layerGroup(
+      PLACES.map(p =>
+        L.circleMarker([p.lat, p.lng], {
+          radius: 7,
+          color: "#c9a86a",
+          weight: 2,
+          fillColor: "#c9a86a",
+          fillOpacity: 0.35
+        }).bindPopup(`<strong>${p.name}</strong>`)
+      )
+    );
+
+    function geojsonBounds(geojson){
+      let minX =  180, minY =  90, maxX = -180, maxY = -90;
+
+      function visitCoords(coords){
+        if(typeof coords[0] === "number"){
+          const x = coords[0], y = coords[1];
+          if(x < minX) minX = x;
+          if(y < minY) minY = y;
+          if(x > maxX) maxX = x;
+          if(y > maxY) maxY = y;
+          return;
+        }
+        for(const c of coords) visitCoords(c);
+      }
+
+      for(const f of geojson.features){
+        visitCoords(f.geometry.coordinates);
+      }
+      return L.latLngBounds([minY, minX], [maxY, maxX]);
+    }
+
+    function featureBounds(feature){
+      const fc = { type: "FeatureCollection", features: [feature] };
+      return geojsonBounds(fc);
+    }
+
+    async function loadProvinces(){
+      if(provincesLayer) return;
+
+      const res = await fetch("./canada_provinces.geojson");
+      if(!res.ok) throw new Error("Could not load canada_provinces.geojson");
+      provincesData = await res.json();
+
+      canadaBounds = geojsonBounds(provincesData);
+
+      const ontarioFeature = provincesData.features.find(f => (f.properties?.name || "").toLowerCase() === "ontario");
+      if(ontarioFeature) ontarioBounds = featureBounds(ontarioFeature);
+
+      provincesLayer = L.geoJSON(provincesData, {
+        style: {
+          color: "rgba(255,255,255,0.26)",
+          weight: 1.25,
+          fillColor: "rgba(255,255,255,0.05)",
+          fillOpacity: 0.14
+        },
+        onEachFeature: (feature, layer) => {
+          const name = feature.properties?.name || "Province or territory";
+          layer.bindTooltip(name, { sticky: true });
+          layer.on("mouseover", () => layer.setStyle({ color: "#c9a86a", weight: 2 }));
+          layer.on("mouseout", () => provincesLayer.resetStyle(layer));
+
+          layer.on("click", async () => {
+            setSelection(name);
+            if(name.toLowerCase() === "ontario"){
+              await goOntario();
+            } else {
+              map.fitBounds(layer.getBounds(), { padding: [26, 26], animate: true });
+            }
+          });
+        }
+      });
+    }
+
+    // Indigenous territories overlay via Native Land Digital API
+    let territoriesLayer = null;
+
+    const toggleTerr = document.getElementById("toggle-territories");
+    const configBox = document.getElementById("territory-config");
+    const apiKeyInput = document.getElementById("api-key");
+    const statusEl = document.getElementById("territory-status");
+    const btnSaveKey = document.getElementById("btn-save-key");
+
+    const savedKey = localStorage.getItem("nld_api_key");
+    if(savedKey) apiKeyInput.value = savedKey;
+
+    btnSaveKey.addEventListener("click", () => {
+      const key = (apiKeyInput.value || "").trim();
+      if(!key){
+        statusEl.textContent = "Add your API key first.";
+        statusEl.className = "status error";
+        return;
+      }
+      localStorage.setItem("nld_api_key", key);
+      statusEl.textContent = "Saved locally in this browser.";
+      statusEl.className = "status";
+    });
+
+    function setTerritoryStatus(text, isError){
+      statusEl.textContent = text || "";
+      statusEl.className = isError ? "status error" : "status";
+    }
+
+    async function fetchTerritoriesForCanada(){
+      const key = (apiKeyInput.value || "").trim();
+      if(!key) throw new Error("Missing API key");
+
+      // Canada bounding box polygon in lon, lat coordinates
+      const canadaBox = {
+        type: "FeatureCollection",
+        features: [{
+          type: "Feature",
+          properties: {},
+          geometry: {
+            type: "Polygon",
+            coordinates: [[
+              [-141.0, 41.0],
+              [-52.0,  41.0],
+              [-52.0,  84.0],
+              [-141.0, 84.0],
+              [-141.0, 41.0]
+            ]]
+          }
+        }]
+      };
+
+      const body = {
+        key: key,
+        maps: "territories",
+        polygon_geojson: canadaBox
+      };
+
+      const res = await fetch("https://native-land.ca/api/index.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+
+      if(!res.ok){
+        throw new Error("Native Land Digital request failed (" + res.status + ")");
+      }
+      return await res.json();
+    }
+
+    async function enableTerritories(){
+      setTerritoryStatus("Loading territories for Canada ...", false);
+
+      try{
+        const geo = await fetchTerritoriesForCanada();
+
+        if(territoriesLayer) map.removeLayer(territoriesLayer);
+
+        territoriesLayer = L.geoJSON(geo, {
+          style: {
+            color: "#c9a86a",
+            weight: 1.25,
+            fillColor: "#c9a86a",
+            fillOpacity: 0.10
+          },
+          onEachFeature: (feature, layer) => {
+            const label = feature.properties?.Name || feature.properties?.name || feature.properties?.Nation || "Indigenous territory";
+            layer.bindTooltip(label, { sticky: true });
+            layer.on("click", () => setSelection(label));
+          }
+        }).addTo(map);
+
+        setTerritoryStatus("Loaded.", false);
+
+        attributionEl.textContent =
+          "Basemap: OpenStreetMap contributors, CARTO. Province boundaries: click_that_hood GeoJSON (MIT). " +
+          "Territory data provided by Native Land Digital (native-land.ca). Use requires proper attribution and non-commercial use conditions.";
+
+      } catch(err){
+        setTerritoryStatus(String(err.message || err), true);
+        toggleTerr.checked = false;
+      }
+    }
+
+    function disableTerritories(){
+      if(territoriesLayer) map.removeLayer(territoriesLayer);
+      setTerritoryStatus("", false);
+    }
+
+    toggleTerr.addEventListener("change", async () => {
+      configBox.style.display = toggleTerr.checked ? "block" : "none";
+      if(toggleTerr.checked){
+        await enableTerritories();
+      } else {
+        disableTerritories();
+      }
+    });
+
+    function clearLayers(){
+      if(placeLayer && map.hasLayer(placeLayer)) map.removeLayer(placeLayer);
+      if(provincesLayer && map.hasLayer(provincesLayer)) map.removeLayer(provincesLayer);
+    }
+
+    async function goContinent(){
+      await loadProvinces();
+      clearLayers();
+      map.setView(VIEWS.continent.center, VIEWS.continent.zoom, { animate: true });
+      provincesLayer.addTo(map);
+      setSelection("Continent view");
+    }
+
+    async function goCanada(){
+      await loadProvinces();
+      clearLayers();
+      provincesLayer.addTo(map);
+      if(canadaBounds) map.fitBounds(canadaBounds, { padding: [18, 18], animate: true });
+      setSelection("Canada");
+    }
+
+    async function goOntario(){
+      await loadProvinces();
+      clearLayers();
+      provincesLayer.addTo(map);
+
+      if(!ontarioBounds){
+        map.setView([49.3, -84.5], 5, { animate: true });
+      } else {
+        map.fitBounds(ontarioBounds, { padding: [22, 22], animate: true });
+      }
+      setSelection("Ontario");
+    }
+
+    async function goPlaces(){
+      await goOntario();
+
+      const pts = PLACES.map(p => L.latLng(p.lat, p.lng));
+      const b = L.latLngBounds(pts);
+      map.fitBounds(b, { padding: [60, 60], animate: true });
+
+      placeLayer.addTo(map);
+      setSelection("Sarnia + Kincardine");
+    }
+
+    document.getElementById("btn-continent").addEventListener("click", goContinent);
+    document.getElementById("btn-canada").addEventListener("click", goCanada);
+    document.getElementById("btn-ontario").addEventListener("click", goOntario);
+    document.getElementById("btn-places").addEventListener("click", goPlaces);
+
+    goContinent();
+  </script>
+</body>
+</html>
